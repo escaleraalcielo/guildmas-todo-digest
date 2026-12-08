@@ -52,6 +52,79 @@ def test_owner_tagged_work_is_nice_but_identity_is_not_emitted(tmp_path: Path) -
     assert "wrap gift" not in markdown + raw
 
 
+@pytest.mark.parametrize(
+    "line, expected",
+    [
+        ("# TODO: routine; FIXME: security bug", [("TODO", "Nice"), ("FIXME", "Naughty")]),
+        ("# TODO: routine, FIXME: security bug", [("TODO", "Nice"), ("FIXME", "Naughty")]),
+        ("# TODO: routine FIXME: security bug", [("TODO", "Nice"), ("FIXME", "Naughty")]),
+        ("# TODO: routine; fixme: security bug", [("TODO", "Nice"), ("FIXME", "Naughty")]),
+        (
+            "# TODO: routine; HACK: crash; XXX: wrap gift",
+            [("TODO", "Nice"), ("HACK", "Naughty"), ("XXX", "Nice")],
+        ),
+        ("# TODO: routine; not a marker", [("TODO", "Nice")]),
+        ("# TODO: FIXME: security bug", [("TODO", "Nice"), ("FIXME", "Naughty")]),
+        ("# TODO; FIXME: security bug", [("TODO", "Nice"), ("FIXME", "Naughty")]),
+        ("# TODO: FIXME", [("TODO", "Nice"), ("FIXME", "Nice")]),
+        ("# TODO: routine; TODO: security bug", [("TODO", "Nice"), ("TODO", "Naughty")]),
+    ],
+)
+def test_multiple_marker_formats_and_classification(
+    tmp_path: Path, line: str, expected: list[tuple[str, str]]
+) -> None:
+    root = repo(tmp_path)
+    track(root, "app.py", line + "\n")
+    findings, warnings, truncated = scan_repository(root)
+    assert warnings == [] and not truncated
+    matches = [(item.kind, item.list_name) for item in findings]
+    assert sorted(matches) == sorted(expected)
+
+
+def test_duplicate_markers_on_one_line_are_counted(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    track(root, "app.py", "# TODO: routine; TODO: security bug\n")
+    findings, _, truncated = scan_repository(root)
+    assert not truncated
+    assert [(item.kind, item.line, item.list_name) for item in findings] == [
+        ("TODO", 1, "Naughty"),
+        ("TODO", 1, "Nice"),
+    ]
+
+
+def test_multiple_markers_on_one_line_are_all_reported(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    track(root, "app.py", "# TODO: routine maintenance; FIXME: authentication bug\n")
+    findings, warnings, truncated = scan_repository(root)
+    assert warnings == [] and not truncated
+    assert [(item.kind, item.line, item.list_name) for item in findings] == [
+        ("FIXME", 1, "Naughty"),
+        ("TODO", 1, "Nice"),
+    ]
+
+
+def test_multiple_markers_never_expose_source_or_owner(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    track(
+        root,
+        "app.py",
+        "# TODO(alice): routine maintenance; HACK(bob): rotate api_key=private-value\n",
+    )
+    findings, _, _ = scan_repository(root)
+    assert {item.kind for item in findings} == {"TODO", "HACK"}
+    markdown, raw = render(findings, {}, [], False)
+    for private in ("alice", "bob", "routine maintenance", "private-value"):
+        assert private not in markdown + raw
+
+
+def test_multiple_markers_share_the_item_limit(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    track(root, "app.py", "# TODO: routine; FIXME: security bug\n" * 100)
+    findings, _, truncated = scan_repository(root)
+    assert len(findings) == 200
+    assert truncated is True
+
+
 def test_report_counts_and_json_schema(tmp_path: Path) -> None:
     root = repo(tmp_path)
     track(root, "app.py", "# TODO: routine\n# FIXME: security bug\n")
@@ -173,6 +246,15 @@ def test_cli_check_fails_only_for_naughty_items(tmp_path: Path) -> None:
     track(root, "app.py", "# FIXME: security bug\n")
     assert main(["--root", str(root), "--output-dir", str(output), "--check"]) == 1
     assert (output / "guildmas-todo-digest.json").is_file()
+
+
+def test_cli_check_detects_naughty_marker_after_nice_marker(tmp_path: Path) -> None:
+    root = repo(tmp_path)
+    track(root, "app.py", "# TODO: routine maintenance; FIXME: authentication bug\n")
+    output = tmp_path / "out"
+    assert main(["--root", str(root), "--output-dir", str(output), "--check"]) == 1
+    report = json.loads((output / "guildmas-todo-digest.json").read_text(encoding="utf-8"))
+    assert report["summary"] == {"total": 2, "nice": 1, "naughty": 1, "truncated": False}
 
 
 def test_cli_rejects_non_repository(tmp_path: Path) -> None:

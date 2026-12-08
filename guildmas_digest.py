@@ -83,7 +83,7 @@ DEFAULT_EXCLUDES = (
 )
 MARKER = re.compile(
     r"\b(?P<kind>TODO|FIXME|HACK|XXX)\b(?:\s*\((?P<owner>[^)]{1,40})\))?"
-    r"\s*:?\s*(?P<text>[^\r\n]+)",
+    r"\s*:?\s*(?P<text>[^\r\n]*?)(?=\s*[;,]?\s*\b(?:TODO|FIXME|HACK|XXX)\b|[\r\n]|$)",
     re.IGNORECASE,
 )
 SECRET = re.compile(
@@ -211,27 +211,25 @@ def scan_repository(root: Path) -> tuple[list[Finding], list[str], bool]:
             continue
         scanned += 1
         for number, line in enumerate(text.splitlines(), 1):
-            match = MARKER.search(line)
-            if not match:
-                continue
-            list_name, priority, reasons = classify(
-                match.group("kind").upper(), match.group("text"), match.group("owner")
-            )
-            findings.append(
-                Finding(
-                    rel.as_posix(),
-                    number,
-                    match.group("kind").upper(),
-                    list_name,
-                    priority,
-                    reasons,
+            for match in MARKER.finditer(line):
+                list_name, priority, reasons = classify(
+                    match.group("kind").upper(), match.group("text"), match.group("owner")
                 )
-            )
+                findings.append(
+                    Finding(
+                        rel.as_posix(),
+                        number,
+                        match.group("kind").upper(),
+                        list_name,
+                        priority,
+                        reasons,
+                    )
+                )
+                if len(findings) >= MAX_ITEMS:
+                    truncated = True
+                    break
             if len(findings) >= MAX_ITEMS:
-                truncated = True
                 break
-        if truncated:
-            break
     findings.sort(
         key=lambda f: (f.list_name, -{"High": 3, "Medium": 2, "Low": 1}[f.priority], f.path, f.line)
     )
