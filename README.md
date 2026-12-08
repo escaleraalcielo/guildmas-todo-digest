@@ -4,7 +4,7 @@ A privacy-safe Factory Automation that turns pull requests and weekly schedules 
 
 ## What it does
 
-- Finds tracked `TODO`, `FIXME`, `HACK`, and `XXX` markers.
+- Finds tracked `TODO`, `FIXME`, `HACK`, and `XXX` markers, including multiple markers on the same line.
 - Separates security/failure-risk work (**Naughty**) from routine or owner-tagged work (**Nice**).
 - Produces Markdown and JSON reports with file/line locations and fixed classification reasons.
 - Runs on non-draft pull requests, approved reviews, manual dispatch, and every Monday at 12:00 UTC.

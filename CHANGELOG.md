@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Report every supported backlog marker on a scanned line instead of silently skipping markers after the first. This also fixes `--check` missing security-relevant work later on the same line.
+
 ## 1.0.0
 
 - Added installable `guildmas-digest` CLI and Python module.
