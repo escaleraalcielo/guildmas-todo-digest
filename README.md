@@ -65,3 +65,16 @@ On every non-draft pull request and weekly schedule, this Factory Automation bui
 - Runs: https://github.com/escaleraalcielo/guildmas-todo-digest/actions
 
 Share with `#Guildmas`, `@FactoryDevs`, and `@factory`.
+
+## GitHub Actions is disabled
+
+As of 2026-12-22, these workflows are disabled to stay within the free Actions tier, with no paid usage:
+
+- `.github/workflows/digest.yml`
+
+No checks, scheduled jobs, deployments or releases run from them. Run tests and builds locally, and don't wait for CI.
+The workflow files are unchanged. To turn them back on:
+
+```sh
+gh workflow enable digest.yml -R escaleraalcielo/guildmas-todo-digest
+```
